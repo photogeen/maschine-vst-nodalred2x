@@ -1072,6 +1072,9 @@ int nr_value(int n,int field){
 Port* nr_new(){nr_count();return new Port;}
 void nr_drop(Port* p){delete p;}
 void nr_newrate(Port* p,double rate){p->step=kRate/rate; p->phase=0; start_engine(p->in);}
+void nr_recall(Port* p,int n){
+    load_patch(p->in,library().sounds[clampi(n,0,nr_count()-1)].p,-1,0);
+}
 void nr_set(Port* p,int i,int value){
     char v[24];snprintf(v,sizeof v,"%d",value);
     eng_set(p->in,keys[i],v);

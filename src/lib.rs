@@ -53,6 +53,7 @@ struct Spec {
 }
 include!("bank.rs");
 extern "C" {
+    fn nr_recall(p: *mut std::ffi::c_void, n: i32);
     fn nr_count() -> i32;
     fn nr_value(program: i32, field: i32) -> i32;
     fn nr_name(program: i32) -> *const c_char;
@@ -342,10 +343,13 @@ impl IAudioProcessorTrait for Processor {
             changes[0].unwrap_or_else(|| old(0)),
         );
         let recall = program != program_index(old(2), old(0));
+        // Send one full single dump, including fields without a MIDI CC.
+        if recall {
+            nr_recall(v.p, program);
+        }
         for i in 0..N {
-            if (recall && (0..68).contains(&FIELDS[i]) && changes[i].is_none())
-                || (roll && (i == 0 || i == 2))
-            {
+            let from_patch = recall && (0..68).contains(&FIELDS[i]) && changes[i].is_none();
+            if from_patch || (roll && (i == 0 || i == 2)) {
                 let value = if i == 0 || i == 2 {
                     changes[i].unwrap()
                 } else {
@@ -365,7 +369,9 @@ impl IAudioProcessorTrait for Processor {
                 self.values[i].store(x.to_bits(), Ordering::Relaxed);
             }
             let x = old(i);
-            if i >= 1 && v.last[i] != x {
+            if from_patch {
+                v.last[i] = x;
+            } else if i >= 1 && (v.last[i] != x || (recall && (0..68).contains(&FIELDS[i]))) {
                 v.set(i, x);
                 v.last[i] = x;
             }
@@ -598,7 +604,7 @@ impl IPluginFactory2Trait for Factory {
             &mut a.subCategories,
         );
         copy_cstring("CreativeCave", &mut a.vendor);
-        copy_cstring("0.1.3", &mut a.version);
+        copy_cstring(env!("CARGO_PKG_VERSION"), &mut a.version);
         copy_cstring("VST 3", &mut a.sdkVersion);
         kResultOk
     }

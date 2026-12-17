@@ -4,7 +4,7 @@ CreativeCave’s standalone Maschine+ port of [NodalRed2x for MPC by sd88me](htt
 
 **Experimental release · NativeOS 2.4 · Maschine 3.7.3 · Your own 512 KiB Nord Lead 2X flash dump required.** The reduced internal playback rate changes timing and tone. Read [Performance](#performance) before installing.
 
-[Download NODALRED2X-0.1.3-MaschinePlus.zip](https://github.com/photogeen/maschine-vst-nodalred2x/releases/download/v0.1.3/NODALRED2X-0.1.3-MaschinePlus.zip) · [CreativeCave instruments](https://photogeen.github.io/creativecave-plugins/)
+[Download NODALRED2X-0.1.4-MaschinePlus.zip](https://github.com/photogeen/maschine-vst-nodalred2x/releases/download/v0.1.4/NODALRED2X-0.1.4-MaschinePlus.zip) · [CreativeCave instruments](https://photogeen.github.io/creativecave-plugins/)
 
 ![PLAY panel with separate bank and preset controls](screens/preview-1.png)
 
@@ -23,7 +23,7 @@ Start with INIT, SAW LEAD, PULSE BASS, SOFT PAD, PLUCK, SYNC SWEEP, RING BELL or
 
 ## Installation
 
-**Upgrading to 0.1.3** — Keep your Resources folder. Update the plug-in, refresh the shared PANEL with this version’s Setup.html and restart Maschine+ after saving your project. Install the VST3 and PANEL together. Older projects retain their edited parameter values and master level. The old flat selector is converted using the installed bank order. Check older preset automation because the preset control now works within a bank.
+**Upgrading to 0.1.4** — PRESET now sends the complete program to the engine. If fine wheel steps leave the selection unchanged, PANEL tries normal steps. Keep your Resources folder. Update the plug-in, refresh the shared PANEL with this version’s Setup.html and restart Maschine+ after saving your project. Install the VST3 and PANEL together. Older projects retain their edited parameter values and master level. The old flat selector is converted using the installed bank order. Check older preset automation because the preset control now works within a bank.
 
 1. Save your project, back up your card and unzip the **MaschinePlus.zip** release asset. Merge **Native Instruments** into the SD card root. Preserve the existing folder and its other contents.
 2. Copy one private 524,288-byte Nord Lead 2X flash dump into `Native Instruments/VST/NODALRED2X.vst3/Contents/Resources/roms/`. Any filename ending in .bin works if the firmware passes n2xLib validation. A Nord Lead 1 or Lead 2 EPROM will not work. The ZIP contains no firmware. Keep your dump private.
@@ -72,7 +72,7 @@ The page arrows also step through all ten pages. Use one instance and reduce oth
 
 The stock 98.2 kHz emulation repeatedly missed audio deadlines on our Maschine+. This version plays the emulated output at 24.55 kHz, transposes incoming notes up 24 semitones to restore pitch and buffers about 35 ms of audio. The playable MIDI range is 0–103. Envelopes, glide and free modulation run slower, filter response and upper bandwidth change, and modulation tied to note number may differ. Host tempo is forwarded. Sync accuracy has not been verified.
 
-A separate VST3 test host on Maschine+ played all eight starters at 48 kHz and INIT at 44.1, 88.2 and 96 kHz. Two short final runs showed no buffer underruns with 128-frame blocks. INIT at MIDI note 48 measured about 130.8 Hz. Projects with other instruments can still overload the device. The 0.1.3 probe verified all 1,236 positions and migrated legacy state with the full set of banks. Panel navigation was tested with simulated controller events. The import test enumerated 1,236 entries, and a separate audio check played one program from each of the 13 Nord banks. The previews are rendered from the panel assets.
+A separate VST3 test host on Maschine+ played all eight starters at 48 kHz and INIT at 44.1, 88.2 and 96 kHz. Two short final runs showed no buffer underruns with 128-frame blocks. INIT at MIDI note 48 measured about 130.8 Hz. Projects with other instruments can still overload the device. The 0.1.4 probe verified all 1,236 positions and migrated legacy state with the full set of banks. Panel navigation was tested with simulated controller events. The import test enumerated 1,236 entries, and the 0.1.4 test host played adjacent programs forward and backward in Starters, NL2 Factory and the first sound card bank at 48 kHz. Within each bank the test changed only PRESET. The previews are rendered from the panel assets.
 
 ## Build and credits
 

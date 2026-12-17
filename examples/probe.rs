@@ -335,7 +335,12 @@ fn main() {
             }
             let mut snapshots = std::collections::BTreeSet::new();
             let sample_banks = rate == 48000. && std::env::args().any(|a| a == "--sample-banks");
-            let count = if sample_banks {
+            let sequence = [0, 1, 2, 3, 2, 1, 8, 9, 10, 9, 48, 49, 50, 49];
+            let sample_presets =
+                rate == 48000. && std::env::args().any(|a| a == "--sample-presets");
+            let count = if sample_presets {
+                sequence.len() as i32
+            } else if sample_banks {
                 assert_eq!(last, 1235);
                 13
             } else if rate == 48000. && std::env::args().any(|a| a == "--all") {
@@ -346,18 +351,26 @@ fn main() {
             let start = std::time::Instant::now();
             let mut blocks = 0;
 
+            let mut previous_bank = ctrl.getParamNormalized(2);
             for k in 0..count {
-                let patch = if sample_banks {
+                let patch = if sample_presets {
+                    sequence[k as usize]
+                } else if sample_banks {
                     starts[k as usize + 1]
                 } else {
                     (k + 1) % count
                 };
                 let (bank, slot) = programs[patch as usize];
                 let changes = ComWrapper::new(Changes(
-                    vec![Change(2, bank), Change(0, slot)]
-                        .into_iter()
-                        .map(|c| ComWrapper::new(c).to_com_ptr::<IParamValueQueue>().unwrap())
-                        .collect(),
+                    if previous_bank == bank {
+                        vec![Change(0, slot)]
+                    } else {
+                        previous_bank = bank;
+                        vec![Change(2, bank), Change(0, slot)]
+                    }
+                    .into_iter()
+                    .map(|c| ComWrapper::new(c).to_com_ptr::<IParamValueQueue>().unwrap())
+                    .collect(),
                 ))
                 .to_com_ptr::<IParameterChanges>()
                 .unwrap();
@@ -416,11 +429,18 @@ fn main() {
                         .unwrap();
                     println!("INIT MIDI 48, pitch near C3 {:.2} Hz", rate / best as f64);
                 }
+                assert_eq!(comp.getState(saved.as_ptr()), 0);
+                assert_eq!(ctrl.setComponentState(saved.as_ptr()), 0);
+                assert!((ctrl.getParamNormalized(2) - bank).abs() < 1e-10);
+                assert!((ctrl.getParamNormalized(0) - slot).abs() < 1e-10);
                 snapshots.insert(VALUES.with_borrow(|a| a[4..].to_vec()));
             }
             println!("{} snapshots, {} blocks", snapshots.len(), blocks);
             if count >= 8 && !sample_banks {
                 assert!(snapshots.len() >= 8);
+                if count == 1236 {
+                    assert!(snapshots.len() >= 1208);
+                }
             }
             audio.setProcessing(0);
             comp.setActive(0);
