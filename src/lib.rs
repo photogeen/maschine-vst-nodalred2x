@@ -548,7 +548,7 @@ impl IPluginFactory2Trait for Factory {
             &mut a.subCategories,
         );
         copy_cstring("CreativeCave", &mut a.vendor);
-        copy_cstring("0.1.0", &mut a.version);
+        copy_cstring("0.1.1", &mut a.version);
         copy_cstring("VST 3", &mut a.sdkVersion);
         kResultOk
     }

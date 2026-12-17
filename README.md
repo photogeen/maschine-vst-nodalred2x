@@ -4,7 +4,7 @@ CreativeCave’s standalone Maschine+ port of [NodalRed2x for MPC by sd88me](htt
 
 **Experimental release · NativeOS 2.4 · Maschine 3.7.3 · Your own 512 KiB Nord Lead 2X flash dump required.** The reduced internal playback rate changes timing and tone. Read [Performance](#performance) before installing.
 
-[Download NODALRED2X-0.1.0-MaschinePlus.zip](https://github.com/photogeen/maschine-vst-nodalred2x/releases/download/v0.1.0/NODALRED2X-0.1.0-MaschinePlus.zip) · [CreativeCave instruments](https://photogeen.github.io/creativecave-plugins/)
+[Download NODALRED2X-0.1.1-MaschinePlus.zip](https://github.com/photogeen/maschine-vst-nodalred2x/releases/download/v0.1.1/NODALRED2X-0.1.1-MaschinePlus.zip) · [CreativeCave instruments](https://photogeen.github.io/creativecave-plugins/)
 
 ![PLAY panel preview with simulated ready status](screens/preview-1.png)
 
@@ -21,6 +21,8 @@ Start with INIT, SAW LEAD, PULSE BASS, SOFT PAD, PLUCK, SYNC SWEEP, RING BELL or
 ![Filter page](screens/preview-4.png)
 
 ## Installation
+
+**Upgrading from 0.1.0** — Version 0.1.1 fixes the NI scanner crash during plug-in unload. Replace only `NODALRED2X.vst3/Contents/x86_64-linux/NODALRED2X.so`, keep your Resources folder and run Custom VSTs → RESCAN. The panel is unchanged.
 
 1. Save your project, back up your card and unzip the **MaschinePlus.zip** release asset. Merge **Native Instruments** into the SD card root. Preserve the existing folder and its other contents.
 2. Copy one private 524,288-byte Nord Lead 2X flash dump into `Native Instruments/VST/NODALRED2X.vst3/Contents/Resources/roms/`. Any filename ending in .bin works if the firmware passes n2xLib validation. A Nord Lead 1 or Lead 2 EPROM will not work. The ZIP contains no firmware. Keep your dump private.

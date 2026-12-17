@@ -673,7 +673,7 @@ std::string sound_name(Inst *in, int b, int p) {
 
 /* ------------------------------------------------------------------ the engine interface */
 
-void *eng_create(const char *dir) {
+void *create_engine(const char *dir) {
 
     Inst *in = new Inst();
     in->dir = dir ? dir : "";
@@ -685,7 +685,20 @@ void *eng_create(const char *dir) {
     st.sounds = starters();
     in->banks.push_back(std::move(st));
 
-    in->th = std::thread([in]{ try {emu_main(in);} catch(...) {in->failed=true;in->ready=false;} });
+    return in;
+}
+
+// Hosts may create and immediately release a processor to read metadata.
+// Keep the firmware and its worker threads out of the scan lifecycle.
+void start_engine(Inst *in) {
+    if (in->th.joinable() || in->failed) return;
+    try {
+        in->th = std::thread([in]{ try {emu_main(in);} catch(...) {in->failed=true;in->ready=false;} });
+    } catch (...) { in->failed=true; }
+}
+void *eng_create(const char *dir) {
+    auto *in = static_cast<Inst*>(create_engine(dir));
+    start_engine(in);
     return in;
 }
 
@@ -1040,7 +1053,7 @@ struct Port {
     float prev[2]={},next[2]={};
     unsigned drops=0;
     int warning=0;
-    Port():in((Inst*)eng_create(resources().c_str())){}
+    Port():in((Inst*)create_engine(resources().c_str())){}
     ~Port(){eng_destroy(in);}
 };
 extern "C" {
@@ -1053,7 +1066,7 @@ int nr_value(int n,int field){
 }
 Port* nr_new(){nr_count();return new Port;}
 void nr_drop(Port* p){delete p;}
-void nr_newrate(Port* p,double rate){p->step=kRate/rate; p->phase=0;}
+void nr_newrate(Port* p,double rate){p->step=kRate/rate; p->phase=0; start_engine(p->in);}
 void nr_set(Port* p,int i,int value){
     char v[24];snprintf(v,sizeof v,"%d",value);
     eng_set(p->in,keys[i],v);
@@ -1087,3 +1100,13 @@ void nr_render(Port* p,float* l,float* r,int n){
     p->phase+=p->step*n-count;
 }
 }
+
+// Zig's glibc cross-link omits crtbeginS's .fini_array hook. Run only
+// this DSO's registered C++ destructors before dlclose unmaps their code.
+#if defined(__linux__) && defined(__GLIBC__)
+extern "C" void* __dso_handle;
+extern "C" void __cxa_finalize(void*);
+__attribute__((destructor)) static void finalize_nodal_module() {
+    __cxa_finalize(&__dso_handle);
+}
+#endif
