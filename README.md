@@ -4,7 +4,7 @@ CreativeCave’s standalone Maschine+ port of [NodalRed2x for MPC by sd88me](htt
 
 **Experimental release · NativeOS 2.4 · Maschine 3.7.3 · Your own 512 KiB Nord Lead 2X flash dump required.** The reduced internal playback rate changes timing and tone. Read [Performance](#performance) before installing.
 
-[Download NODALRED2X-0.1.1-MaschinePlus.zip](https://github.com/photogeen/maschine-vst-nodalred2x/releases/download/v0.1.1/NODALRED2X-0.1.1-MaschinePlus.zip) · [CreativeCave instruments](https://photogeen.github.io/creativecave-plugins/)
+[Download NODALRED2X-0.1.2-MaschinePlus.zip](https://github.com/photogeen/maschine-vst-nodalred2x/releases/download/v0.1.2/NODALRED2X-0.1.2-MaschinePlus.zip) · [CreativeCave instruments](https://photogeen.github.io/creativecave-plugins/)
 
 ![PLAY panel preview with simulated ready status](screens/preview-1.png)
 
@@ -22,16 +22,32 @@ Start with INIT, SAW LEAD, PULSE BASS, SOFT PAD, PLUCK, SYNC SWEEP, RING BELL or
 
 ## Installation
 
-**Upgrading from 0.1.0** — Version 0.1.1 fixes the NI scanner crash during plug-in unload. Replace only `NODALRED2X.vst3/Contents/x86_64-linux/NODALRED2X.so`, keep your Resources folder and run Custom VSTs → RESCAN. The panel is unchanged.
+**Upgrading to 0.1.2** — Keep your Resources folder. Update the plug-in, refresh the shared PANEL with this version’s Setup.html and restart Maschine+ after saving your project. This version locks encoder 3 on PLAY to display engine status. It includes the earlier NI scanner fix.
 
 1. Save your project, back up your card and unzip the **MaschinePlus.zip** release asset. Merge **Native Instruments** into the SD card root. Preserve the existing folder and its other contents.
 2. Copy one private 524,288-byte Nord Lead 2X flash dump into `Native Instruments/VST/NODALRED2X.vst3/Contents/Resources/roms/`. Any filename ending in .bin works if the firmware passes n2xLib validation. A Nord Lead 1 or Lead 2 EPROM will not work. The ZIP contains no firmware. Keep your dump private.
-3. Optionally add Nord single-dump .syx or .mid files to the adjacent `Resources/banks/` folder. Names embedded in dumps take precedence. For unnamed sounds use a matching .txt file with one name per line. Files load in filename order, split into banks of 99, with up to 63 extra banks. Fully reload the plug-in after changing banks or firmware.
+3. [Import the original Nord Lead 2 programs](#import-nord-lead-2-programs) or add your own single-dump .syx or .mid files to the adjacent `Resources/banks/` folder. Names embedded in dumps take precedence. For unnamed sounds use a matching .txt file with one name per line. Files load in filename order, split into banks of 99, with up to 63 extra banks. Fully reload the plug-in after changing banks or firmware.
 4. Enable **Settings → System → Advanced → Custom VSTs → RESCAN**. In the first Sound slot choose **Instrument → VST3 → CreativeCave → NODALRED2X**. Allow several seconds for boot. Standard controls work without PANEL.
 5. For PANEL, select **Custom Resources → EXPORT**. Open this release’s **Setup.html** on your computer, select the exported **Built-in/3.7.3** folder and generate your private setup ZIP. Update older CreativeCave overlays once. MINI-JV users should also select their existing catalog.tsv. Back up or manually merge any other overlays.
 6. Merge the generated **Native Instruments** folder onto the card and choose **Custom Resources → RELOAD**. In plug-in view press button **4** for PANEL and **1** to return.
 
 ![Browser artwork](screens/overview.png)
+
+## Import Nord Lead 2 programs
+
+The firmware runs the synth. Program files supply the additional sounds. Get both free archives from [Nord’s official Nord Lead 2 downloads](https://www.nordkeyboards.com/legacy-products/nord-lead-2/downloads/) under **Nord Lead 2 Factory Sounds**. The SD ZIP includes the eight starters. Download the Nord files separately.
+
+| Download | Files to copy after unzipping | Single programs |
+|---|---|---:|
+| [Nord Lead 2 Factory Bank](https://www.nordkeyboards.com/wt/documents/708/Nord%20Lead%202%20Factory%20Bank.zip) | `internal.mid` | 40 |
+| [Nord Lead 2 Sound Card 1–4](https://www.nordkeyboards.com/wt/documents/709/Nord%20Lead%202%20Sound%20Card%201-4.zip) | `n2lib1b1.mid` … `n2lib4b3.mid` (three b1/b2/b3 files from each of four folders) | 12 × 99 |
+
+1. Save the project and shut down Maschine+ before removing its card.
+2. On the SD card open `Native Instruments/VST/NODALRED2X.vst3/Contents/Resources/banks/`. On macOS, right-click the .vst3 bundle and choose **Show Package Contents**. Create `banks` if missing.
+3. Copy the desired .mid files directly into `banks`. Keep the original filenames. Subfolders and ZIPs are skipped. Leave out `*pf.mid` performance files. Embedded drum kits are skipped. The .bin firmware stays in the sibling `roms` folder. No MIDI transfer or conversion is required.
+4. Reinsert the card and start Maschine+. Load **Instrument → VST3 → CreativeCave → NODALRED2X**. Use **PLAY → PRESET** on encoder 1. Adding only banks requires no new panel export.
+
+With both archives the selector has **1,236 entries** including eight starters. Some programs repeat. The factory programs follow the starters as `#NL2 01` to `#NL2 40`. Card labels use card, bank and program, so `#2B3 04` means card 2, bank 3, program 4. You can install just one file or any subset. Back up your list before changing it because adding files can shift program automation.
 
 ## Panel navigation
 
@@ -45,7 +61,7 @@ Start with INIT, SAW LEAD, PULSE BASS, SOFT PAD, PLUCK, SYNC SWEEP, RING BELL or
 | 7 | MOD / LFO | Press again for LFO destinations, arpeggiator and range morph |
 | 8 | MORPH | Press repeatedly for the other 24 signed morph offsets |
 
-The page arrows also step through all ten pages. STATUS shows No ROM, Boot, Ready, Drops or Error. Drops indicates recent buffer starvation. Use one instance and reduce other processing if it appears.
+The page arrows also step through all ten pages. STATUS is a read-only indicator. It shows No ROM, Boot, Ready, Drops or Error. The controller reads the most recently processed audio block across instances in the same module. Use a single instance for unambiguous diagnostics. Drops indicates recent buffer starvation. Use one instance and reduce other processing if it appears.
 
 ![Envelope page](screens/preview-5.png)
 ![LFO and arpeggiator](screens/preview-7.png)
@@ -55,7 +71,7 @@ The page arrows also step through all ten pages. STATUS shows No ROM, Boot, Read
 
 The stock 98.2 kHz emulation repeatedly missed audio deadlines on our Maschine+. This version plays the emulated output at 24.55 kHz, transposes incoming notes up 24 semitones to restore pitch and buffers about 35 ms of audio. The playable MIDI range is 0–103. Envelopes, glide and free modulation run slower, filter response and upper bandwidth change, and modulation tied to note number may differ. Host tempo is forwarded. Sync accuracy has not been verified.
 
-A separate VST3 test host on Maschine+ played all eight starters at 48 kHz and INIT at 44.1, 88.2 and 96 kHz. Two short final runs showed no buffer underruns with 128-frame blocks. INIT at MIDI note 48 measured about 130.8 Hz. Projects with other instruments can still overload the device. Panel navigation was tested with simulated controller events. The previews are rendered from the panel assets.
+A separate VST3 test host on Maschine+ played all eight starters at 48 kHz and INIT at 44.1, 88.2 and 96 kHz. Two short final runs showed no buffer underruns with 128-frame blocks. INIT at MIDI note 48 measured about 130.8 Hz. Projects with other instruments can still overload the device. Panel navigation was tested with simulated controller events. The import test enumerated 1,236 entries, and a separate audio check played one program from each of the 13 Nord banks. The previews are rendered from the panel assets.
 
 ## Build and credits
 

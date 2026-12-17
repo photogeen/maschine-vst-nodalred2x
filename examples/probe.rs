@@ -228,8 +228,36 @@ fn main() {
                 println!("Boot {:?}, status {}", t.elapsed(), status());
                 assert!(status() == 0.5 || status() == 0.75);
             }
+            if silent {
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                assert_eq!(audio.process(&mut d), 0);
+            }
+            let actual = ctrl.getParamNormalized(2);
+            assert!(if silent {
+                actual == 0.
+            } else {
+                actual >= 0.5 && actual < 1.
+            });
+            let mut first = [0; 128];
+            assert_eq!(ctrl.getParamStringByValue(2, 0., &mut first), 0);
+            for k in 0..5 {
+                let input = k as f64 / 4.;
+                assert_ne!(ctrl.setParamNormalized(2, input), 0);
+                assert_eq!(ctrl.getParamNormalized(2), actual);
+                let mut label = [0; 128];
+                assert_eq!(ctrl.getParamStringByValue(2, input, &mut label), 0);
+                assert_eq!(first, label);
+            }
+            println!(
+                "Read-only status {}",
+                String::from_utf16_lossy(&first).trim_end_matches('\0')
+            );
             let mut snapshots = std::collections::BTreeSet::new();
-            let count = if rate == 48000. && std::env::args().any(|a| a == "--all") {
+            let sample_banks = rate == 48000. && std::env::args().any(|a| a == "--sample-banks");
+            let count = if sample_banks {
+                assert_eq!(last, 1235);
+                13
+            } else if rate == 48000. && std::env::args().any(|a| a == "--all") {
                 last + 1
             } else {
                 1
@@ -238,7 +266,26 @@ fn main() {
             let mut blocks = 0;
             let mut drops = 0;
             for k in 0..count {
-                let patch = (k + 1) % count;
+                let patch = if sample_banks {
+                    if k == 0 {
+                        8
+                    } else {
+                        48 + (k - 1) * 99
+                    }
+                } else {
+                    (k + 1) % count
+                };
+                if sample_banks {
+                    let mut label = [0; 128];
+                    assert_eq!(
+                        ctrl.getParamStringByValue(0, patch as f64 / last as f64, &mut label),
+                        0
+                    );
+                    println!(
+                        "Bank test {}",
+                        String::from_utf16_lossy(&label).trim_end_matches('\0')
+                    );
+                }
                 let changes = ComWrapper::new(Changes(vec![ComWrapper::new(Change(
                     0,
                     patch as f64 / last as f64,
@@ -319,7 +366,7 @@ fn main() {
                 drops,
                 blocks
             );
-            if count >= 8 {
+            if count >= 8 && !sample_banks {
                 assert!(snapshots.len() >= 8);
             }
             audio.setProcessing(0);

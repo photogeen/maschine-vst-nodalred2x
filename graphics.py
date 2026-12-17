@@ -90,7 +90,7 @@ for pg,(title,row) in enumerate(pages):
    j=i+4*side;pid=row[j];p=params[pid];v=.5 if pid=='status' else presets[0][pg*8+j];k=round(v*63)
    a=strips[key(pid)].crop((0,124*k,110,124*(k+1)))
    img.paste(a,(5+120*i,73),a)
-   val=labels[0] if pid=='preset' else p['options'][round(v*(len(p['options'])-1))] if p['options'] else str(p['default'])
+   val='ENGINE' if pid=='status' else labels[0] if pid=='preset' else p['options'][round(v*(len(p['options'])-1))] if p['options'] else str(p['default'])
    t=Image.new('RGBA',xy(100,26));text(ImageDraw.Draw(t),50,13,val,16,orange,98);t=t.resize((100,26))
    img.paste(t,(10+i*120,201),t)
   preview.paste(img,(480*side,0))

@@ -3,6 +3,7 @@ import json,re
 params={p['key']:p for p in json.load(open('upstream/params.json'))['params']}
 for k,o in [('panic',['Off','Panic']),('random',['Off','Random']),('status',['No ROM','Boot','Ready','Drops','Error']),('pedal',['Off','Hold'])]:
  params[k]=dict(name=k.upper(),options=o,default=o[0])
+params["status"]["default"]="Boot"
 for k,lo,hi in [('pitch',-8192,8191),('mod',0,127),('preset',0,7)]:
  params[k]=dict(name=k.upper(),min=lo,max=hi,default=0)
 rows=[
