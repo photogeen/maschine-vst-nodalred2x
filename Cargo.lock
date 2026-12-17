@@ -10,7 +10,7 @@ checksum = "5ce183b975b8fc736a20919c4002717255fbd867df575c792aeefa9a56a73ad0"
 
 [[package]]
 name = "nodalred2x"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "vst3",
 ]

@@ -272,6 +272,8 @@ bool parse_single(const std::vector<uint8_t> &m, Patch &p, std::string &name) {
     return true;
 }
 
+#include "../../../src/catalog.h"
+
 void scan_banks(Inst *in) {
     const std::string dir = in->dir + "/banks";
     DIR *d = opendir(dir.c_str());
@@ -295,22 +297,30 @@ void scan_banks(Inst *in) {
         xlog("[banks] %s: %zu messages, %zu singles", n.c_str(), msgs.size(), singles.size());
         if (singles.empty()) continue;
         std::string stem = n.substr(0, n.size() - 4);
-        /* names: the dumps carry none, so an optional "<file>.txt" beside the bank gives one per line, sound 1 first
-         * (tools/names_from_pdf.py writes them from Clavia's factory program list) */
-        if (FILE *nf = fopen((dir + "/" + stem + ".txt").c_str(), "r")) {
-            char line[64];
-            for (size_t k = 0; k < singles.size() && fgets(line, sizeof line, nf); k++) {
-                line[strcspn(line, "\r\n")] = 0;
-                if (line[0] && singles[k].name.empty()) singles[k].name.assign(line, strnlen(line, 22));
+        // Consume a whole line even when a user supplied a very long title.
+        FILE* nf = fopen((dir + "/" + stem + ".txt").c_str(), "r");
+        if (!nf) nf = fopen((dir + "/" + stem + ".TXT").c_str(), "r");
+        uint64_t hash = kOffset;
+        for (auto& sound : singles) {
+            hash = fingerprint(sound.p, hash);
+            sound.name = clean_title(sound.name);
+            if (nf) {
+                std::string line;
+                int c;
+                while ((c = fgetc(nf)) != EOF && c != '\n')
+                    if (line.size()<256) line += char(c);
+                if (sound.name.empty()) sound.name = clean_title(line);
             }
-            fclose(nf);
+            if (sound.name.empty()) sound.name = describe(sound.p);
         }
-        for (auto &c : stem) c = (char)toupper((unsigned char)(c == '_' ? ' ' : c));
-        if (stem.size() > 15) stem.resize(15);
+        if (nf) fclose(nf);
+        if (auto title = bank_title(hash)) stem = title;
+        else stem = clean_title(stem, 32);
+        if (stem.empty()) stem = "Unnamed";
         const int nb = (int)(singles.size() + NR_PER_BANK - 1) / NR_PER_BANK;
         for (int k = 0; k < nb && (int)in->banks.size() < kMaxBanks; k++) {
             Bank b;
-            b.name = nb > 1 ? stem + " " + (char)('A' + k) : stem;
+            b.name = nb > 1 ? stem + " " + std::to_string(k+1) : stem;
             b.sounds.assign(singles.begin() + k * NR_PER_BANK, singles.begin() + std::min<size_t>(singles.size(), (size_t)(k + 1) * NR_PER_BANK));
             in->banks.push_back(std::move(b));
         }
@@ -1040,11 +1050,7 @@ struct Library {
         for(auto& b:tmp.banks){
             if(b.sounds.empty())continue;
             starts.push_back(int(sounds.size()));
-            auto name=b.name;
-            if(name=="INTERNAL") name="NL2 Factory";
-            else if(name.size()==8 && name.substr(0,5)=="N2LIB" && name[6]=='B')
-                name="Card "+name.substr(5,1)+" B"+name.substr(7,1);
-            names.push_back(name);
+            names.push_back(b.name);
             for(auto& s:b.sounds) sounds.push_back(std::move(s));
         }
         starts.push_back(int(sounds.size()));

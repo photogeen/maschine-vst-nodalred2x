@@ -104,9 +104,13 @@ for keyname,dims in [('plugin','127x70'),('artwork','134x66')]:
 mag(D/'MST_plugin_v2.png','-gravity','center','-background','#161719','-extent','151x172',wide,'+append',screens/'overview.png')
 
 # Illustrate the two touch overlays at the same size as the PLAY preview.
+def numbered(first, names):
+ return [f'{i:02}   {name}' for i,name in enumerate(names,first)]
 for control,title,rows in [
- ('bank','BANK    /    6 OF 14',[f'{3+i:02}   Card {1+i//3} B{1+i%3}' for i in range(7)]),
- ('preset','Card 2 B1    /    25 OF 99',[f'{i:02}   Card 2 B1   /   Program {i:02}' for i in range(22,29)])]:
+ ('bank','BANK    /    4 OF 14',numbered(1,['STARTERS','NL2 Factory','Card 1 B1','Card 1 B2','Card 1 B3','Card 2 B1','Card 2 B2'])),
+ ('starter','STARTERS    /    4 OF 8',numbered(1,labels[:7])),
+ ('factory','NL2 Factory    /    4 OF 40',numbered(1,['Sawbrass', 'Velocity strings', 'Resonance pad', 'Hard string pad', 'Resonance fade pad', 'Portamento quints', 'A fifth pad'])),
+ ('preset','Card 1 B2    /    84 OF 99',numbered(81,['Poly Dark Saw/Tri Fast', 'Mono Dark Pulse Fade', 'FM Tri Short', 'Sync Res Tri Pad', 'Unison BP Noise Fade', 'Glide Noise Swell', 'Unison HP Noise Fast']))]:
  picker=Image.open(D/'picker.png').resize(xy(480,237))
  draw=ImageDraw.Draw(picker)
  text(draw,307,20,title,17,cream,327)

@@ -461,10 +461,12 @@ impl IMidiMappingTrait for Controller {
     }
 }
 
+mod catalog;
 impl Controller {
     const CID: TUID = uid(0x4E523202, 0x7F25CA80, 0x80F50D14, 0x13D2EAA0);
 
     fn new() -> Controller {
+        catalog::publish();
         Controller {
             values: BANK[0].map(Cell::new),
         }

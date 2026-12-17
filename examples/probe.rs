@@ -250,12 +250,10 @@ fn main() {
             for slot in 0..size {
                 let x = (slot as f64 * 98. / (size - 1).max(1) as f64).round() / 98.;
                 let label = text(0, x);
-                assert!(
-                    label.starts_with(&format!("{:02} ", slot + 1))
-                        || label == format!("Program {:02}", slot + 1),
-                    "{}",
-                    label
-                );
+                if std::env::args().any(|a| a == "--labels") {
+                    println!("LABEL {} {}", bank, label);
+                }
+                assert!(label.starts_with(&format!("{:02} ", slot + 1)), "{}", label);
                 programs.push((b, x));
             }
         }
