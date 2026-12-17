@@ -10,6 +10,38 @@ extern "C" {
     fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
     fn dlerror() -> *const c_char;
 }
+struct Snapshot(std::cell::Cell<[f64; 80]>);
+impl Class for Snapshot {
+    type Interfaces = (IBStream,);
+}
+impl IBStreamTrait for Snapshot {
+    unsafe fn read(&self, p: *mut c_void, n: i32, count: *mut i32) -> i32 {
+        if n != 640 {
+            return kResultFalse;
+        }
+        std::ptr::copy_nonoverlapping(self.0.get().as_ptr() as *const u8, p.cast(), 640);
+        if !count.is_null() {
+            *count = n;
+        }
+        kResultOk
+    }
+    unsafe fn write(&self, p: *mut c_void, n: i32, count: *mut i32) -> i32 {
+        if n != 640 {
+            return kResultFalse;
+        }
+        self.0.set(std::ptr::read_unaligned(p.cast()));
+        if !count.is_null() {
+            *count = n;
+        }
+        kResultOk
+    }
+    unsafe fn seek(&self, _: i64, _: i32, _: *mut i64) -> i32 {
+        kNotImplemented
+    }
+    unsafe fn tell(&self, _: *mut i64) -> i32 {
+        kNotImplemented
+    }
+}
 struct Notes(i32);
 impl Class for Notes {
     type Interfaces = (IEventList,);
@@ -163,24 +195,104 @@ fn main() {
         for i in 0..80 {
             let mut p = zeroed();
             assert_eq!(ctrl.getParameterInfo(i, &mut p), 0);
-            assert_eq!(p.id, i as u32);
+            assert_eq!(
+                p.id,
+                match i {
+                    0 => 2,
+                    1 => 0,
+                    2 => 1,
+                    _ => i as u32,
+                }
+            );
+            if i < 3 {
+                println!(
+                    "{}: {}",
+                    i + 1,
+                    String::from_utf16_lossy(&p.title).trim_end_matches('\0')
+                );
+            }
             assert!((0.0..=1.0).contains(&p.defaultNormalizedValue));
         }
         let mut info: ParameterInfo = zeroed();
         assert_eq!(ctrl.getParameterInfo(0, &mut info), 0);
-        let last = info.stepCount;
-        assert!(last >= 7);
-        let mut names = std::collections::BTreeSet::new();
-        for n in 0..=last {
-            let mut name = [0; 128];
-            assert_eq!(
-                ctrl.getParamStringByValue(0, n as f64 / last as f64, &mut name),
-                0
-            );
-            let name = String::from_utf16_lossy(&name);
-            assert!(names.insert(name.trim_end_matches('\0').to_owned()));
+        let text = |id, x| {
+            let mut s = [0; 128];
+            assert_eq!(ctrl.getParamStringByValue(id, x, &mut s), 0);
+            String::from_utf16_lossy(&s)
+                .trim_end_matches('\0')
+                .to_owned()
+        };
+        let mut programs = Vec::new();
+        let mut starts = Vec::new();
+        let total = text(2, 0.)
+            .split('/')
+            .nth(1)
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse::<i32>()
+            .unwrap();
+        for bank in 0..total {
+            let b = bank as f64 / (total - 1).max(1) as f64;
+            ctrl.setParamNormalized(2, b);
+            let name = text(2, b);
+            let size = name
+                .rsplit('(')
+                .next()
+                .unwrap()
+                .trim_end_matches(')')
+                .parse::<i32>()
+                .unwrap();
+            assert!((1..=99).contains(&size));
+            starts.push(programs.len() as i32);
+            println!("{}", name);
+            for slot in 0..size {
+                let x = (slot as f64 * 98. / (size - 1).max(1) as f64).round() / 98.;
+                let label = text(0, x);
+                assert!(
+                    label.starts_with(&format!("{:02} ", slot + 1))
+                        || label == format!("Program {:02}", slot + 1),
+                    "{}",
+                    label
+                );
+                programs.push((b, x));
+            }
         }
-        println!("80 parameters, {} program labels OK", names.len());
+        let last = programs.len() as i32 - 1;
+        println!("{} banks, {} slots verified", total, last + 1);
+        ctrl.setParamNormalized(2, 0.);
+        let stream = |v| {
+            ComWrapper::new(Snapshot(std::cell::Cell::new(v)))
+                .to_com_ptr::<IBStream>()
+                .unwrap()
+        };
+        let initial = stream([0.; 80]);
+        assert_eq!(comp.getState(initial.as_ptr()), 0);
+        let saved = stream([0.; 80]);
+        for (flat, &(bank, slot)) in programs.iter().enumerate() {
+            let mut legacy = [0.35; 80];
+            legacy[0] = flat as f64 / last as f64;
+            legacy[1] = 0.22;
+            legacy[2] = 0.25;
+            let old = stream(legacy);
+            assert_eq!(comp.setState(old.as_ptr()), 0);
+            assert_eq!(comp.getState(saved.as_ptr()), 0);
+            assert_eq!(ctrl.setComponentState(saved.as_ptr()), 0);
+            assert!((ctrl.getParamNormalized(2) - bank).abs() < 1e-10);
+            assert!((ctrl.getParamNormalized(0) - slot).abs() < 1e-10);
+            for k in 1..80 {
+                if k != 2 {
+                    assert_eq!(ctrl.getParamNormalized(k), legacy[k as usize]);
+                }
+            }
+        }
+        println!(
+            "{} legacy programs migrated and restored with master and edits",
+            last + 1
+        );
+        assert_eq!(comp.setState(initial.as_ptr()), 0);
+        assert_eq!(ctrl.setComponentState(initial.as_ptr()), 0);
         let sink = ComWrapper::new(Sink)
             .to_com_ptr::<IParamValueQueue>()
             .unwrap();
@@ -215,43 +327,12 @@ fn main() {
             d.numSamples = 128;
             d.outputs = &mut out;
             d.outputParameterChanges = outchanges.as_ptr();
-            let status = || VALUES.with_borrow(|a| f64::from_bits(a[2]));
             if !silent && rate == 44100. {
-                let t = std::time::Instant::now();
-                while t.elapsed().as_secs() < 30 {
+                for _ in 0..2000 {
                     assert_eq!(audio.process(&mut d), 0);
-                    if status() >= 0.5 {
-                        break;
-                    }
                     std::thread::sleep(std::time::Duration::from_millis(4));
                 }
-                println!("Boot {:?}, status {}", t.elapsed(), status());
-                assert!(status() == 0.5 || status() == 0.75);
             }
-            if silent {
-                std::thread::sleep(std::time::Duration::from_millis(40));
-                assert_eq!(audio.process(&mut d), 0);
-            }
-            let actual = ctrl.getParamNormalized(2);
-            assert!(if silent {
-                actual == 0.
-            } else {
-                actual >= 0.5 && actual < 1.
-            });
-            let mut first = [0; 128];
-            assert_eq!(ctrl.getParamStringByValue(2, 0., &mut first), 0);
-            for k in 0..5 {
-                let input = k as f64 / 4.;
-                assert_ne!(ctrl.setParamNormalized(2, input), 0);
-                assert_eq!(ctrl.getParamNormalized(2), actual);
-                let mut label = [0; 128];
-                assert_eq!(ctrl.getParamStringByValue(2, input, &mut label), 0);
-                assert_eq!(first, label);
-            }
-            println!(
-                "Read-only status {}",
-                String::from_utf16_lossy(&first).trim_end_matches('\0')
-            );
             let mut snapshots = std::collections::BTreeSet::new();
             let sample_banks = rate == 48000. && std::env::args().any(|a| a == "--sample-banks");
             let count = if sample_banks {
@@ -264,34 +345,20 @@ fn main() {
             };
             let start = std::time::Instant::now();
             let mut blocks = 0;
-            let mut drops = 0;
+
             for k in 0..count {
                 let patch = if sample_banks {
-                    if k == 0 {
-                        8
-                    } else {
-                        48 + (k - 1) * 99
-                    }
+                    starts[k as usize + 1]
                 } else {
                     (k + 1) % count
                 };
-                if sample_banks {
-                    let mut label = [0; 128];
-                    assert_eq!(
-                        ctrl.getParamStringByValue(0, patch as f64 / last as f64, &mut label),
-                        0
-                    );
-                    println!(
-                        "Bank test {}",
-                        String::from_utf16_lossy(&label).trim_end_matches('\0')
-                    );
-                }
-                let changes = ComWrapper::new(Changes(vec![ComWrapper::new(Change(
-                    0,
-                    patch as f64 / last as f64,
+                let (bank, slot) = programs[patch as usize];
+                let changes = ComWrapper::new(Changes(
+                    vec![Change(2, bank), Change(0, slot)]
+                        .into_iter()
+                        .map(|c| ComWrapper::new(c).to_com_ptr::<IParamValueQueue>().unwrap())
+                        .collect(),
                 ))
-                .to_com_ptr::<IParamValueQueue>()
-                .unwrap()]))
                 .to_com_ptr::<IParameterChanges>()
                 .unwrap();
                 let mut peak = [0f32; 2];
@@ -311,9 +378,6 @@ fn main() {
                     };
                     d.inputParameterChanges = if i == 0 { changes.as_ptr() } else { null_mut() };
                     assert_eq!(audio.process(&mut d), 0);
-                    if status() == 0.75 {
-                        drops += 1;
-                    }
                     for (ch, buf) in [&l, &r].iter().enumerate() {
                         for x in &buf[..128] {
                             assert!(x.is_finite());
@@ -333,13 +397,7 @@ fn main() {
                         );
                     }
                 }
-                println!(
-                    "{} Hz program {} peak {:?} status {}",
-                    rate,
-                    patch,
-                    peak,
-                    status()
-                );
+                println!("{} Hz program {} peak {:?}", rate, patch, peak);
                 if silent {
                     assert_eq!(peak, [0., 0.]);
                 } else {
@@ -360,12 +418,7 @@ fn main() {
                 }
                 snapshots.insert(VALUES.with_borrow(|a| a[4..].to_vec()));
             }
-            println!(
-                "{} snapshots, drop warning on {}/{} blocks",
-                snapshots.len(),
-                drops,
-                blocks
-            );
+            println!("{} snapshots, {} blocks", snapshots.len(), blocks);
             if count >= 8 && !sample_banks {
                 assert!(snapshots.len() >= 8);
             }

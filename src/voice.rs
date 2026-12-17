@@ -42,7 +42,7 @@ impl Voice {
             "pedal" => self.midi(&[176, 64, if val > 0 { 127 } else { 0 }]),
             "pitch" => self.midi(&[224, ((val + 8192) & 127) as u8, ((val + 8192) >> 7) as u8]),
             "panic" if val == 1 => self.midi(&[176, 123, 0]),
-            "random" | "status" | "panic" => (),
+            "random" | "bank" | "panic" => (),
             _ => unsafe { nr_set(self.p, i as i32, val) },
         }
     }

@@ -1,13 +1,13 @@
 from pathlib import Path
 import json,re
 params={p['key']:p for p in json.load(open('upstream/params.json'))['params']}
-for k,o in [('panic',['Off','Panic']),('random',['Off','Random']),('status',['No ROM','Boot','Ready','Drops','Error']),('pedal',['Off','Hold'])]:
+for k,o in [('panic',['Off','Panic']),('random',['Off','Random']),('pedal',['Off','Hold'])]:
  params[k]=dict(name=k.upper(),options=o,default=o[0])
-params["status"]["default"]="Boot"
-for k,lo,hi in [('pitch',-8192,8191),('mod',0,127),('preset',0,7)]:
+
+for k,lo,hi in [('pitch',-8192,8191),('mod',0,127),('preset',0,98),('bank',0,63)]:
  params[k]=dict(name=k.upper(),min=lo,max=hi,default=0)
 rows=[
-('PLAY','preset gain status random VoiceMode Portamento Unison unison_detune'),
+('PLAY','bank preset gain random VoiceMode Portamento Unison unison_detune'),
 ('CONTROL','pitch bend_range mod ModWheelDest OctaveShift Auto pedal panic'),
 ('OSCILLATORS','O1Waveform PW FmDepth Mix O2Waveform O2Pitch O2PitchFine O2Keytrack'),
 ('FILTER','Cutoff Resonance FilterType FilterKeytrack FilterEnvAmount FilterVelocity Distortion Sync'),
@@ -40,8 +40,10 @@ for k in ids:
 labels=['INIT','SAW LEAD','PULSE BASS','SOFT PAD','PLUCK','SYNC SWEEP','RING BELL','ACID']
 presets=[[(params[k]['default']-params[k]['lo'])/(params[k]['hi']-params[k]['lo']) for k in ids]]
 def key(k):
- if k=='status':return 'status'
  return 'switch'+str(len(params[k]['options'])) if params[k]['options'] else 'knob'
+# Stable parameter IDs keep master and synth automation on their original controls.
+ids[:3]=['preset','gain','bank']
+presets[0][:3]=[presets[0][1],presets[0][2],presets[0][0]]
 if __name__=='__main__':
  with open('src/bank.rs','w') as f:
   print('const N:usize=80; static SPECS:[Spec;N]=[',file=f)

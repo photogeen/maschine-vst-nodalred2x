@@ -4,9 +4,9 @@ CreativeCave’s standalone Maschine+ port of [NodalRed2x for MPC by sd88me](htt
 
 **Experimental release · NativeOS 2.4 · Maschine 3.7.3 · Your own 512 KiB Nord Lead 2X flash dump required.** The reduced internal playback rate changes timing and tone. Read [Performance](#performance) before installing.
 
-[Download NODALRED2X-0.1.2-MaschinePlus.zip](https://github.com/photogeen/maschine-vst-nodalred2x/releases/download/v0.1.2/NODALRED2X-0.1.2-MaschinePlus.zip) · [CreativeCave instruments](https://photogeen.github.io/creativecave-plugins/)
+[Download NODALRED2X-0.1.3-MaschinePlus.zip](https://github.com/photogeen/maschine-vst-nodalred2x/releases/download/v0.1.3/NODALRED2X-0.1.3-MaschinePlus.zip) · [CreativeCave instruments](https://photogeen.github.io/creativecave-plugins/)
 
-![PLAY panel preview with simulated ready status](screens/preview-1.png)
+![PLAY panel with separate bank and preset controls](screens/preview-1.png)
 
 ## Sounds and controls
 
@@ -14,7 +14,8 @@ Start with INIT, SAW LEAD, PULSE BASS, SOFT PAD, PLUCK, SYNC SWEEP, RING BELL or
 
 - Two oscillators, pulse width, FM, sync, ring modulation, multimode filter and distortion.
 - Three envelopes, two LFOs, arpeggiator, unison, glide, pitch bend, sustain and 25 morph offsets.
-- Touch encoder 1 on PLAY to open the eight-sound list. Turn to scroll. With additional banks installed, use the standard Maschine program selector with numbered names instead.
+- On PLAY touch **1 BANK** or **2 PRESET** to open a seven-row list on the left display. Turn to scroll. The current item stays highlighted. Release to dismiss. Hold Shift for finer movement.
+- BANK changes quickly and starts the next bank at its first program. PRESET moves one slot at a time within the current bank. **3 MASTER** controls output level.
 - Save edits in your Maschine project. The MPC favourites keyboard and MPC preset slots are omitted. Changing the bank list can change program numbers.
 
 ![Oscillator page](screens/preview-3.png)
@@ -22,7 +23,7 @@ Start with INIT, SAW LEAD, PULSE BASS, SOFT PAD, PLUCK, SYNC SWEEP, RING BELL or
 
 ## Installation
 
-**Upgrading to 0.1.2** — Keep your Resources folder. Update the plug-in, refresh the shared PANEL with this version’s Setup.html and restart Maschine+ after saving your project. This version locks encoder 3 on PLAY to display engine status. It includes the earlier NI scanner fix.
+**Upgrading to 0.1.3** — Keep your Resources folder. Update the plug-in, refresh the shared PANEL with this version’s Setup.html and restart Maschine+ after saving your project. Install the VST3 and PANEL together. Older projects retain their edited parameter values and master level. The old flat selector is converted using the installed bank order. Check older preset automation because the preset control now works within a bank.
 
 1. Save your project, back up your card and unzip the **MaschinePlus.zip** release asset. Merge **Native Instruments** into the SD card root. Preserve the existing folder and its other contents.
 2. Copy one private 524,288-byte Nord Lead 2X flash dump into `Native Instruments/VST/NODALRED2X.vst3/Contents/Resources/roms/`. Any filename ending in .bin works if the firmware passes n2xLib validation. A Nord Lead 1 or Lead 2 EPROM will not work. The ZIP contains no firmware. Keep your dump private.
@@ -45,15 +46,19 @@ The firmware runs the synth. Program files supply the additional sounds. Get bot
 1. Save the project and shut down Maschine+ before removing its card.
 2. On the SD card open `Native Instruments/VST/NODALRED2X.vst3/Contents/Resources/banks/`. On macOS, right-click the .vst3 bundle and choose **Show Package Contents**. Create `banks` if missing.
 3. Copy the desired .mid files directly into `banks`. Keep the original filenames. Subfolders and ZIPs are skipped. Leave out `*pf.mid` performance files. Embedded drum kits are skipped. The .bin firmware stays in the sibling `roms` folder. No MIDI transfer or conversion is required.
-4. Reinsert the card and start Maschine+. Load **Instrument → VST3 → CreativeCave → NODALRED2X**. Use **PLAY → PRESET** on encoder 1. Adding only banks requires no new panel export.
+4. Reinsert the card and start Maschine+. Load **Instrument → VST3 → CreativeCave → NODALRED2X**. Open **PLAY** and use encoder 1 for BANK and 2 for PRESET. Adding only banks requires no new panel export.
 
-With both archives the selector has **1,236 entries** including eight starters. Some programs repeat. The factory programs follow the starters as `#NL2 01` to `#NL2 40`. Card labels use card, bank and program, so `#2B3 04` means card 2, bank 3, program 4. You can install just one file or any subset. Back up your list before changing it because adding files can shift program automation.
+With both archives the selector has **14 banks and 1,236 entries**. Some programs repeat. STARTERS contains eight sounds and NL2 Factory contains 40. Card 1 B1 through Card 4 B3 contain 99 programs each. For example, choose Card 2 B3 and Program 04 for card 2, bank 3, program 4. You can install any subset. Back up your list before changing it because adding files can shift automation. For custom banks the list can show numbered placeholders until you visit the corresponding banks or programs.
+
+| BANK | PRESET |
+| --- | --- |
+| ![Bank selection](screens/bank-list.png) | ![Program selection](screens/preset-list.png) |
 
 ## Panel navigation
 
 | Button | Page | Controls |
 |---|---|---|
-| 2 | PLAY | Program, master, engine status, random, voice mode, glide and unison |
+| 2 | PLAY | Bank, preset, master, random, voice mode, glide and unison |
 | 3 | CTRL | Bend, wheel, octave, auto glide, sustain and panic |
 | 4 | OSC | Waveforms, pulse width, FM, mix, tuning and tracking |
 | 5 | FILTER | Cutoff, resonance, mode, tracking, envelope amount, velocity, drive and sync |
@@ -61,17 +66,13 @@ With both archives the selector has **1,236 entries** including eight starters. 
 | 7 | MOD / LFO | Press again for LFO destinations, arpeggiator and range morph |
 | 8 | MORPH | Press repeatedly for the other 24 signed morph offsets |
 
-The page arrows also step through all ten pages. STATUS is a read-only indicator. It shows No ROM, Boot, Ready, Drops or Error. The controller reads the most recently processed audio block across instances in the same module. Use a single instance for unambiguous diagnostics. Drops indicates recent buffer starvation. Use one instance and reduce other processing if it appears.
-
-![Envelope page](screens/preview-5.png)
-![LFO and arpeggiator](screens/preview-7.png)
-![Morph offsets](screens/preview-8.png)
+The page arrows also step through all ten pages. Use one instance and reduce other processing if you hear dropouts.
 
 ## Performance
 
 The stock 98.2 kHz emulation repeatedly missed audio deadlines on our Maschine+. This version plays the emulated output at 24.55 kHz, transposes incoming notes up 24 semitones to restore pitch and buffers about 35 ms of audio. The playable MIDI range is 0–103. Envelopes, glide and free modulation run slower, filter response and upper bandwidth change, and modulation tied to note number may differ. Host tempo is forwarded. Sync accuracy has not been verified.
 
-A separate VST3 test host on Maschine+ played all eight starters at 48 kHz and INIT at 44.1, 88.2 and 96 kHz. Two short final runs showed no buffer underruns with 128-frame blocks. INIT at MIDI note 48 measured about 130.8 Hz. Projects with other instruments can still overload the device. Panel navigation was tested with simulated controller events. The import test enumerated 1,236 entries, and a separate audio check played one program from each of the 13 Nord banks. The previews are rendered from the panel assets.
+A separate VST3 test host on Maschine+ played all eight starters at 48 kHz and INIT at 44.1, 88.2 and 96 kHz. Two short final runs showed no buffer underruns with 128-frame blocks. INIT at MIDI note 48 measured about 130.8 Hz. Projects with other instruments can still overload the device. The 0.1.3 probe verified all 1,236 positions and migrated legacy state with the full set of banks. Panel navigation was tested with simulated controller events. The import test enumerated 1,236 entries, and a separate audio check played one program from each of the 13 Nord banks. The previews are rendered from the panel assets.
 
 ## Build and credits
 

@@ -1030,20 +1030,24 @@ static std::string resources(){
 }
 struct Library {
     std::vector<Sound> sounds;
+    std::vector<int> starts;
+    std::vector<std::string> names;
     Library(){
         Inst tmp;
         tmp.dir=resources();
         tmp.banks.push_back({"STARTERS",starters()});
         scan_banks(&tmp);
         for(auto& b:tmp.banks){
-            unsigned n=0;
-            for(auto s:b.sounds){
-                ++n;
-                if(&b!=&tmp.banks.front())
-                    s.name=b.name+" "+std::to_string(n)+" "+s.name;
-                sounds.push_back(std::move(s));
-            }
+            if(b.sounds.empty())continue;
+            starts.push_back(int(sounds.size()));
+            auto name=b.name;
+            if(name=="INTERNAL") name="NL2 Factory";
+            else if(name.size()==8 && name.substr(0,5)=="N2LIB" && name[6]=='B')
+                name="Card "+name.substr(5,1)+" B"+name.substr(7,1);
+            names.push_back(name);
+            for(auto& s:b.sounds) sounds.push_back(std::move(s));
         }
+        starts.push_back(int(sounds.size()));
     }
 };
 static const Library& library(){static const Library data;return data;}
@@ -1051,12 +1055,13 @@ struct Port {
     Inst* in;
     double step=1, phase=0;
     float prev[2]={},next[2]={};
-    unsigned drops=0;
-    int warning=0;
     Port():in((Inst*)create_engine(resources().c_str())){}
     ~Port(){eng_destroy(in);}
 };
 extern "C" {
+int nr_banks(){return int(library().names.size());}
+int nr_start(int bank){return library().starts[clampi(bank,0,nr_banks())];}
+const char* nr_bank_name(int bank){return library().names[clampi(bank,0,nr_banks()-1)].c_str();}
 int nr_count(){return library().sounds.size();}
 const char* nr_name(int n){return library().sounds[clampi(n,0,nr_count()-1)].name.c_str();}
 int nr_value(int n,int field){
@@ -1070,15 +1075,6 @@ void nr_newrate(Port* p,double rate){p->step=kRate/rate; p->phase=0; start_engin
 void nr_set(Port* p,int i,int value){
     char v[24];snprintf(v,sizeof v,"%d",value);
     eng_set(p->in,keys[i],v);
-}
-int nr_status(Port* p){
-    auto in=p->in;
-    if(in->failed)return in->rom_name[0]?4:0;
-    if(!in->ready)return 1;
-    auto d=in->underruns.load();
-    if(d!=p->drops){p->drops=d;p->warning=350;}
-    if(p->warning>0){--p->warning;return 3;}
-    return 2;
 }
 void nr_midi(Port* p,const uint8_t* m){eng_midi(p->in,m,3);}
 void nr_song(Port* p,double beat,double bpm,int playing){eng_song_pos(p->in,beat,bpm,playing,kBlock);}

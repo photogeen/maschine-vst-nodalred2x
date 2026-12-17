@@ -56,19 +56,21 @@ extern "C" {
     fn nr_count() -> i32;
     fn nr_value(program: i32, field: i32) -> i32;
     fn nr_name(program: i32) -> *const c_char;
-    fn nr_status(p: *mut c_void) -> i32;
+    fn nr_banks() -> i32;
+    fn nr_start(bank: i32) -> i32;
+    fn nr_bank_name(bank: i32) -> *const c_char;
 }
 impl Spec {
     fn max(&self) -> f64 {
-        if self.key == "preset" {
-            unsafe { (nr_count() - 1) as f64 }
+        if self.key == "bank" {
+            unsafe { (nr_banks() - 1).max(1) as f64 }
         } else {
             self.hi
         }
     }
 
     fn steps(&self) -> i32 {
-        if self.key == "preset" || !self.options.is_empty() {
+        if self.key == "bank" || self.key == "preset" || !self.options.is_empty() {
             (self.max() - self.lo) as i32
         } else {
             0
@@ -83,34 +85,53 @@ impl Spec {
         }
     }
 }
+fn bank_index(x: f64) -> i32 {
+    unsafe { (x.clamp(0., 1.) * (nr_banks() - 1) as f64).round() as i32 }
+}
+fn bank_len(b: i32) -> i32 {
+    unsafe { nr_start(b + 1) - nr_start(b) }
+}
+fn slot_index(b: i32, x: f64) -> i32 {
+    (x.clamp(0., 1.) * (bank_len(b) - 1) as f64).round() as i32
+}
+fn program_index(b: f64, x: f64) -> i32 {
+    let i = bank_index(b);
+    unsafe { nr_start(i) + slot_index(i, x) }
+}
+fn selectors(flat: i32) -> (f64, f64) {
+    unsafe {
+        let mut b = 0;
+        while b + 1 < nr_banks() && nr_start(b + 1) <= flat {
+            b += 1;
+        }
+        let local = (flat - nr_start(b)) as f64 / (bank_len(b) - 1).max(1) as f64;
+        (
+            b as f64 / (nr_banks() - 1).max(1) as f64,
+            (local * 98.).round() / 98.,
+        )
+    }
+}
 unsafe fn read_state(stream: *mut IBStream) -> Option<[f64; N]> {
     let s = ComRef::from_raw(stream)?;
     let mut v = [0f64; N];
     let mut bytes = 0;
     if s.read(v.as_mut_ptr().cast(), (N * 8) as i32, &mut bytes) != kResultOk
         || bytes != (N * 8) as i32
-        || !v.iter().all(|x| (0.0..=1.0).contains(x))
     {
         return None;
     }
-    Some(v)
-}
-// Maschine can cache the writable host-side value even for read-only VST3
-// parameters. Read telemetry independently of that value. The live display follows
-// the most recently processed block when several instances share a module.
-static PROCESSORS: AtomicU64 = AtomicU64::new(0);
-static LIVE: AtomicU64 = AtomicU64::new(1);
-fn telemetry(fallback: f64) -> f64 {
-    if PROCESSORS.load(Ordering::Acquire) > 0 {
-        LIVE.load(Ordering::Acquire) as f64 / 4.
+    // Before 0.1.3, ID 0 addressed a flat library and ID 2 was status.
+    // The state-only offset distinguishes the two layouts without changing length.
+    if (2.0..=3.0).contains(&v[2]) {
+        v[2] -= 2.;
+    } else if (0.0..=1.0).contains(&v[0]) && (0.0..=1.0).contains(&v[2]) {
+        let (bank, slot) = selectors((v[0] * (nr_count() - 1) as f64).round() as i32);
+        v[0] = slot;
+        v[2] = bank;
     } else {
-        fallback
+        return None;
     }
-}
-impl Drop for Processor {
-    fn drop(&mut self) {
-        PROCESSORS.fetch_sub(1, Ordering::AcqRel);
-    }
+    v.iter().all(|x| (0.0..=1.0).contains(x)).then_some(v)
 }
 struct Processor {
     values: [AtomicU64; N],
@@ -125,9 +146,6 @@ impl Processor {
     const CID: TUID = uid(0x4E523201, 0x89BC817D, 0xAA69301A, 0xF318797D);
 
     fn new() -> Processor {
-        if PROCESSORS.fetch_add(1, Ordering::AcqRel) == 0 {
-            LIVE.store(1, Ordering::Release);
-        }
         Processor {
             values: BANK[0].map(|x| AtomicU64::new(x.to_bits())),
             voice: RefCell::new(Voice::new()),
@@ -214,7 +232,7 @@ impl IComponentTrait for Processor {
             return kResultFalse;
         };
         let mut v = self.values.each_ref().map(|a| a.load(Ordering::Relaxed));
-        v[2] = 0.25f64.to_bits(); // Never persist a transient diagnostic.
+        v[2] = (f64::from_bits(v[2]) + 2.).to_bits();
         s.write(v.as_mut_ptr().cast(), (N * 8) as i32, ptr::null_mut())
     }
 }
@@ -302,7 +320,7 @@ impl IAudioProcessorTrait for Processor {
             }
         }
         v.context(d.processContext.as_ref());
-        let index = |i: usize, x: f64| SPECS[i].plain(x) as usize;
+
         let old = |i: usize| f64::from_bits(self.values[i].load(Ordering::Relaxed));
         let roll = changes[3].is_some_and(|x| x >= 0.5 && old(3) < 0.5);
         if roll {
@@ -313,26 +331,23 @@ impl IAudioProcessorTrait for Processor {
                 })
                 .unwrap();
             let count = nr_count() as usize;
-            changes[0] = Some(
-                ((index(0, old(0)) + 1 + (r as usize >> 16) % (count - 1)) % count) as f64
-                    / (count - 1) as f64,
-            );
+            let current = program_index(old(2), old(0)) as usize;
+            let (bank, slot) =
+                selectors(((current + 1 + (r as usize >> 16) % (count - 1)) % count) as i32);
+            changes[2] = Some(bank);
+            changes[0] = Some(slot);
         }
-        let state = nr_status(v.p) as u64;
-        LIVE.store(state, Ordering::Release);
-        let status = state as f64 / 4.;
-        changes[2] = None;
-        let program = index(0, changes[0].unwrap_or_else(|| old(0)));
-        let recall = program != index(0, old(0));
+        let program = program_index(
+            changes[2].unwrap_or_else(|| old(2)),
+            changes[0].unwrap_or_else(|| old(0)),
+        );
+        let recall = program != program_index(old(2), old(0));
         for i in 0..N {
             if (recall && (0..68).contains(&FIELDS[i]) && changes[i].is_none())
-                || (i == 2 && old(i) != status)
-                || (i == 0 && roll)
+                || (roll && (i == 0 || i == 2))
             {
-                let value = if i == 2 {
-                    status
-                } else if i == 0 {
-                    changes[0].unwrap()
+                let value = if i == 0 || i == 2 {
+                    changes[i].unwrap()
                 } else {
                     let p = &SPECS[i];
                     ((nr_value(program as i32, FIELDS[i]) as f64 - p.lo) / (p.hi - p.lo))
@@ -465,10 +480,8 @@ impl IEditControllerTrait for Controller {
         let Some(v) = read_state(s) else {
             return kResultFalse;
         };
-        for (i, (a, x)) in self.values.iter().zip(v).enumerate() {
-            if i != 2 {
-                a.set(x)
-            }
+        for (a, x) in self.values.iter().zip(v) {
+            a.set(x)
         }
         kResultOk
     }
@@ -482,6 +495,12 @@ impl IEditControllerTrait for Controller {
         N as i32
     }
     unsafe fn getParameterInfo(&self, i: i32, info: *mut ParameterInfo) -> tresult {
+        let i = match i {
+            0 => 2,
+            1 => 0,
+            2 => 1,
+            _ => i,
+        };
         let Some(p) = SPECS.get(i as usize) else {
             return kInvalidArgument;
         };
@@ -490,9 +509,9 @@ impl IEditControllerTrait for Controller {
         copy_wstring(p.name, &mut a.title);
         copy_wstring(p.name, &mut a.shortTitle);
         a.units[0] = 0;
-        a.stepCount = if i == 2 { 0 } else { p.steps() };
+        a.stepCount = p.steps();
         a.unitId = 0;
-        a.flags = if i == 2 { 2 } else { 1 };
+        a.flags = 1;
         a.defaultNormalizedValue = BANK[0][i as usize];
         kResultOk
     }
@@ -500,30 +519,19 @@ impl IEditControllerTrait for Controller {
         let Some(p) = SPECS.get(id as usize) else {
             return kInvalidArgument;
         };
-        let v = p.plain(if id == 2 {
-            telemetry(self.values[2].get())
-        } else {
-            x
-        });
-        let t = if id == 0 {
-            let name = std::ffi::CStr::from_ptr(nr_name(v as i32)).to_string_lossy();
-            if nr_count() > 8 {
-                let mut parts = name.split_whitespace();
-                let bank = parts.next().unwrap_or("");
-                let n = parts.next().and_then(|v| v.parse::<usize>().ok());
-                if let Some(slot) = n.filter(|_| parts.next().is_none()) {
-                    if bank == "INTERNAL" {
-                        format!("#NL2 {:02}", slot)
-                    } else if bank.len() == 8 && bank.starts_with("N2LIB") {
-                        format!("#{} {:02}", &bank[5..], slot)
-                    } else {
-                        format!("#{} {}", v as i32 + 1, name)
-                    }
-                } else {
-                    format!("#{} {}", v as i32 + 1, name)
-                }
+        let v = p.plain(x);
+        let t = if id == 2 {
+            let b = bank_index(x);
+            let name = std::ffi::CStr::from_ptr(nr_bank_name(b)).to_string_lossy();
+            format!("{}/{} {} ({})", b + 1, nr_banks(), name, bank_len(b))
+        } else if id == 0 {
+            let b = bank_index(self.values[2].get());
+            let slot = slot_index(b, x);
+            let name = std::ffi::CStr::from_ptr(nr_name(nr_start(b) + slot)).to_string_lossy();
+            if name.is_empty() {
+                format!("Program {:02}", slot + 1)
             } else {
-                name.into_owned()
+                format!("{:02} {}", slot + 1, name)
             }
         } else if let Some(label) = p.options.get(v as usize) {
             label.to_string()
@@ -549,15 +557,9 @@ impl IEditControllerTrait for Controller {
             .map_or(0., |p| ((x - p.lo) / (p.max() - p.lo)).clamp(0., 1.))
     }
     unsafe fn getParamNormalized(&self, id: u32) -> f64 {
-        if id == 2 {
-            return telemetry(self.values[2].get());
-        }
         self.values.get(id as usize).map_or(0., Cell::get)
     }
     unsafe fn setParamNormalized(&self, id: u32, x: f64) -> tresult {
-        if id == 2 {
-            return kResultFalse;
-        }
         let Some(a) = self.values.get(id as usize) else {
             return kInvalidArgument;
         };
@@ -596,7 +598,7 @@ impl IPluginFactory2Trait for Factory {
             &mut a.subCategories,
         );
         copy_cstring("CreativeCave", &mut a.vendor);
-        copy_cstring("0.1.2", &mut a.version);
+        copy_cstring("0.1.3", &mut a.version);
         copy_cstring("VST 3", &mut a.sdkVersion);
         kResultOk
     }

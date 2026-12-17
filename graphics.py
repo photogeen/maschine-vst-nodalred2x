@@ -48,20 +48,16 @@ def frame(kind,k):
   im.alpha_composite(strip.crop((0,y,113,y+113)).resize(xy(87,87)),xy(12,16))
   text(d,18,104,'−',17,cream);text(d,92,104,'+',16,cream)
  else:
-  n=5 if kind=='status' else int(kind[6:])
+  n=int(kind[6:])
   active=round(k*(n-1)/63)
   for i in range(n):
    x=55+(i-(n-1)/2)*min(21,88/(n-1));y=34
    disk(d,x,y,5,'#141418');disk(d,x,y,3.8,'#beff65' if i==active else '#53604a')
    disk(d,x-1,y-1,1.4,'#ffffdb' if i==active else '#818576')
-  if kind=='status':
-   rect(d,7,53,96,39,'#1b0e13',4)
-   text(d,55,72,['NO ROM','BOOT','READY','DROPS','ERROR'][active],19,orange)
-  else:
-   rect(d,23,55,64,43,'#16161a',5);rect(d,25,55,60,37,'#78787a',4)
-   rect(d,26,57,58,35,'#252328',4);rect(d,28,58,54,30,'#424246',3)
-   line(d,31,59,79,59,'#68666c')
-   text(d,55,73,('ON' if active else 'OFF') if n==2 else 'STEP',11,'#e1dce0')
+  rect(d,23,55,64,43,'#16161a',5);rect(d,25,55,60,37,'#78787a',4)
+  rect(d,26,57,58,35,'#252328',4);rect(d,28,58,54,30,'#424246',3)
+  line(d,31,59,79,59,'#68666c')
+  text(d,55,73,('ON' if active else 'OFF') if n==2 else 'STEP',11,'#e1dce0')
  return im.resize((110,124),Image.Resampling.LANCZOS)
 strips={}
 for kind in sorted(set(map(key,ids))):
@@ -87,10 +83,10 @@ for pg,(title,row) in enumerate(pages):
   img=im.resize((480,237),Image.Resampling.LANCZOS)
   img.save(D/f'nodalred2xp{pg+1}-{"right" if side else "left"}.png')
   for i in range(4):
-   j=i+4*side;pid=row[j];p=params[pid];v=.5 if pid=='status' else presets[0][pg*8+j];k=round(v*63)
+   j=i+4*side;pid=row[j];p=params[pid];v=(p['default']-p['lo'])/(p['hi']-p['lo']);k=round(v*63)
    a=strips[key(pid)].crop((0,124*k,110,124*(k+1)))
    img.paste(a,(5+120*i,73),a)
-   val='ENGINE' if pid=='status' else labels[0] if pid=='preset' else p['options'][round(v*(len(p['options'])-1))] if p['options'] else str(p['default'])
+   val='STARTERS' if pid=='bank' else labels[0] if pid=='preset' else p['options'][round(v*(len(p['options'])-1))] if p['options'] else str(p['default'])
    t=Image.new('RGBA',xy(100,26));text(ImageDraw.Draw(t),50,13,val,16,orange,98);t=t.resize((100,26))
    img.paste(t,(10+i*120,201),t)
   preview.paste(img,(480*side,0))
@@ -106,3 +102,14 @@ mag(wide,'-resize','240x','-background','#282828','-gravity','center','-extent',
 for keyname,dims in [('plugin','127x70'),('artwork','134x66')]:
  mag(screens/'preview-1.png','-crop','480x237+0+0','+repage','-resize',dims,'-gravity','center','-background','#202124','-extent',dims,'-strip',D/('MST_'+keyname+'_v2.png'))
 mag(D/'MST_plugin_v2.png','-gravity','center','-background','#161719','-extent','151x172',wide,'+append',screens/'overview.png')
+
+# Illustrate the two touch overlays at the same size as the PLAY preview.
+for control,title,rows in [
+ ('bank','BANK    /    6 OF 14',[f'{3+i:02}   Card {1+i//3} B{1+i%3}' for i in range(7)]),
+ ('preset','Card 2 B1    /    25 OF 99',[f'{i:02}   Card 2 B1   /   Program {i:02}' for i in range(22,29)])]:
+ picker=Image.open(D/'picker.png').resize(xy(480,237))
+ draw=ImageDraw.Draw(picker)
+ text(draw,307,20,title,17,cream,327)
+ for i,label in enumerate(rows):
+  text(draw,240,58+26*i,label,19 if i==3 else 17,cream,430)
+ picker.resize((480,237),Image.Resampling.LANCZOS).save(screens/f'{control}-list.png')
